@@ -10,7 +10,7 @@ migrations_dir = "migrations"
 
 [vars]
 # Public OAuth client ID from Google Cloud. Any verified Google/Gmail account can sign in.
-GOOGLE_CLIENT_ID = "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID"
+GOOGLE_CLIENT_ID = "569879648595-980hfdratccdnrvsttai2d1jdbomqv61.apps.googleusercontent.com"
 # Leave blank when the site and API are on the same Cloudflare Pages origin.
 SITE_ORIGIN = ""
 # Set to "true" to review submissions before they appear publicly.
