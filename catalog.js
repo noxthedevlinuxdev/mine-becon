@@ -33,7 +33,6 @@
   };
 
   const fromDatabase = async () => {
-    if (!API) return null;
     const response = await fetch(`${API}/api/catalog`, {
       cache: 'no-store',
       headers: { accept: 'application/json' },

@@ -40,7 +40,6 @@
   const load = async () => {
     announce(getLocal());
     announceMine([]);
-    if (!base) return;
     try {
       const data = await request('/api/servers');
       const servers = Array.isArray(data.servers) ? data.servers.map(clean) : [];
@@ -63,7 +62,6 @@
     announce(getLocal());
   };
   const submit = async server => {
-    if (!base) throw new Error('Your server was saved on this device. Shared submissions are not connected yet.');
     if (!window.MineBeaconAuth?.user) throw new Error('Sign in with Google to add a server to the shared directory.');
     const data = await request('/api/servers', {
       method: 'POST',
@@ -74,7 +72,7 @@
     return data;
   };
   const remove = async id => {
-    if (!base || !window.MineBeaconAuth?.user) throw new Error('Sign in with Google to manage your servers.');
+    if (!window.MineBeaconAuth?.user) throw new Error('Sign in with Google to manage your servers.');
     const data = await request(`/api/servers/${encodeURIComponent(id)}`, { method: 'DELETE' });
     await load();
     return data;
