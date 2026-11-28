@@ -27,11 +27,12 @@ The browser still saves entries in local storage as a fallback, but shared entri
 
 ## Data sources
 
-Minetrack's public WebSocket supplies tracked server discovery, live counts, and 24-hour graphs. MinecraftServer.ID's public API expands the directory and feeds daily snapshots. MCSRVStat supplies on-demand server details. These sources are independent and can disagree; directory counts are provider snapshots, not second-by-second pings. Favorites and a small fallback history stay in browser local storage.
+Minetrack's public WebSocket supplies live counts and 24-hour graphs. MinecraftServer.ID is synced into D1 by the daily collector and is the source for the browsable server directory; MCSRVStat supplies on-demand server details. The site reads `GET /api/catalog` from D1 first and only falls back to the external provider if the database is empty or unavailable. These sources are independent and can disagree; directory counts are synced snapshots, not second-by-second pings. Favorites and a small fallback history stay in browser local storage.
 
-Cloudflare Functions live in `functions/`. D1 tables are created by `migrations/0001_initial.sql`:
+Cloudflare Functions live in `functions/`. D1 tables are created by `migrations/0001_initial.sql` and `migrations/0002_directory.sql`:
 
 - `users` — one row per verified Google account.
+- `directory_servers` — the synced public server catalog with names, editions, versions, tags, and snapshot counts.
 - `community_servers` — user-added servers with status and submitter.
 - `submission_limits` — daily per-user submission counters.
 - `player_snapshots` — daily player-count snapshots used by the yearly graph.
@@ -77,7 +78,7 @@ The `Deploy MineBeacon to Cloudflare Pages` workflow deploys on pushes to `maste
 
 ## Daily snapshots (yearly history)
 
-`functions/api/cron/snapshot.js` collects up to ten pages of MinecraftServer.ID listings plus up to twelve active user-added servers. It is protected by `CRON_SECRET` and accepts `POST` only. Cloudflare Pages Functions do not have their own cron scheduler here, so the `Daily MineBeacon snapshot` GitHub Actions workflow calls it once a day.
+`functions/api/cron/snapshot.js` collects up to ten pages of MinecraftServer.ID listings, upserts them into the `directory_servers` D1 table, records daily snapshots, and checks up to twelve active user-added servers. It is protected by `CRON_SECRET` and accepts `POST` only. Cloudflare Pages Functions do not have their own cron scheduler here, so the `Daily MineBeacon snapshot` GitHub Actions workflow calls it once a day. The browser reads the resulting catalog from `GET /api/catalog`.
 
 Configure:
 

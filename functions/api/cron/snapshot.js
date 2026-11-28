@@ -8,6 +8,95 @@ const fetchJson = async url => {
   return response.json();
 };
 
+const flatten = value => {
+  if (Array.isArray(value)) return value.map(flatten).filter(Boolean).join(' ').trim();
+  if (value && typeof value === 'object') return '';
+  return value == null ? '' : String(value).replace(/§[0-9a-fk-or]/gi, '').trim();
+};
+
+const numeric = value => {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
+const editionOf = value => {
+  const edition = String(value || '').toUpperCase();
+  if (edition.includes('BEDROCK')) return edition.includes('JAVA') ? 'CROSS_PLAY' : 'BEDROCK';
+  return 'JAVA';
+};
+
+const fullAddress = server => {
+  const edition = editionOf(server.edition);
+  const defaultPort = edition === 'BEDROCK' ? 19132 : 25565;
+  const hasPort = String(server.address || '').includes(':');
+  return server.port && Number(server.port) !== defaultPort && !hasPort ? `${server.address}:${server.port}` : server.address;
+};
+
+const syncDirectory = async (db, servers, capturedAt) => {
+  const statements = [];
+  const seen = new Set();
+  for (const server of servers) {
+    const address = normalizeAddress(fullAddress(server));
+    if (!address || seen.has(address)) continue;
+    seen.add(address);
+    const key = await addressKey(address);
+    const edition = editionOf(server.edition);
+    const tags = Array.isArray(server.tags) ? server.tags.filter(tag => typeof tag === 'string').slice(0, 12) : [];
+    statements.push(db.prepare(`
+      INSERT INTO directory_servers (
+        id, address, address_key, name, edition, description, version, version_family, tags,
+        icon_url, slug, status, current_players, max_players, uptime_percent_30d, monthly_votes,
+        source, synced_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(address_key) DO UPDATE SET
+        address = excluded.address,
+        name = excluded.name,
+        edition = excluded.edition,
+        description = excluded.description,
+        version = excluded.version,
+        version_family = excluded.version_family,
+        tags = excluded.tags,
+        icon_url = excluded.icon_url,
+        slug = excluded.slug,
+        status = excluded.status,
+        current_players = excluded.current_players,
+        max_players = excluded.max_players,
+        uptime_percent_30d = excluded.uptime_percent_30d,
+        monthly_votes = excluded.monthly_votes,
+        source = excluded.source,
+        synced_at = excluded.synced_at,
+        updated_at = excluded.updated_at
+    `).bind(
+      key,
+      address,
+      key,
+      flatten(server.name || address).slice(0, 120) || address,
+      edition,
+      flatten(server.description).slice(0, 500),
+      flatten(server.version).slice(0, 80),
+      flatten(server.versionFamily).slice(0, 80),
+      JSON.stringify(tags),
+      /^https:\/\//.test(String(server.iconUrl || '')) ? String(server.iconUrl).slice(0, 500) : null,
+      flatten(server.slug).slice(0, 120) || null,
+      String(server.status || '').toUpperCase() === 'ONLINE' ? 'ONLINE' : 'OFFLINE',
+      numeric(server.currentPlayers),
+      numeric(server.maxPlayers),
+      numeric(server.uptimePercent30d),
+      numeric(server.monthlyVotes),
+      'MinecraftServer.ID',
+      capturedAt,
+      capturedAt,
+      capturedAt
+    ));
+  }
+  for (let index = 0; index < statements.length; index += 100) {
+    await db.batch(statements.slice(index, index + 100));
+  }
+  await db.prepare('DELETE FROM directory_servers WHERE synced_at < ?').bind(capturedAt).run();
+  return seen.size;
+};
+
 const snapshotStatement = (db, row) => db.prepare(`
   INSERT INTO player_snapshots (server_key, day, address, captured_at, online, players, max_players, source)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -42,13 +131,12 @@ export async function onRequest(context) {
     if (!first.success || !first.data) throw new Error('Directory response was invalid.');
     const pages = Math.max(1, Math.min(10, Number(first.data.totalPages) || 1));
     const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, index) => fetchJson(`${CATALOG}/servers?limit=50&page=${index + 2}&sort=players`)));
+    const allServers = [...(first.data.servers || []), ...rest.flatMap(item => item.data?.servers || [])];
+    const synced = await syncDirectory(env.DB, allServers, capturedAt);
 
     const rows = [];
-    for (const server of [...(first.data.servers || []), ...rest.flatMap(item => item.data?.servers || [])]) {
-      const defaultPort = String(server.edition || '').toUpperCase().includes('BEDROCK') ? 19132 : 25565;
-      const hasPort = String(server.address || '').includes(':');
-      const rawAddress = server.port && Number(server.port) !== defaultPort && !hasPort ? `${server.address}:${server.port}` : server.address;
-      const address = normalizeAddress(rawAddress);
+    for (const server of allServers) {
+      const address = normalizeAddress(fullAddress(server));
       if (!address) continue;
       const players = server.currentPlayers === null || server.currentPlayers === undefined ? null : Number(server.currentPlayers);
       const maxPlayers = Number(server.maxPlayers);
@@ -88,7 +176,7 @@ export async function onRequest(context) {
     }
 
     await env.DB.prepare('DELETE FROM submission_limits WHERE expires_at < ?').bind(Date.now()).run();
-    return json({ ok: true, day, stored });
+    return json({ ok: true, day, stored, synced });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
     return jsonError(500, `Snapshot collection failed. ${message}`);

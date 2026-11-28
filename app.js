@@ -153,7 +153,8 @@ function applyCatalog(state) {
     applyCatalogListing(serverCard, server);
   }
   $('#catalog-count').textContent = String(state.total || state.servers?.length || 0);
-  $('#catalog-status').textContent = state.error ? `Community list temporarily unavailable · ${state.stale ? 'showing saved results' : 'Minetrack feed still works'}` : state.loading ? 'Refreshing community listings…' : `${state.stale ? 'Saved' : 'Updated'} community listings · ${new Date(state.fetchedAt || Date.now()).toLocaleTimeString()} · provider checks about every 5 minutes`;
+  const catalogName = state.source === 'provider' ? 'provider listings' : 'MineBeacon database';
+  $('#catalog-status').textContent = state.error ? `Directory temporarily unavailable · ${state.stale ? 'showing saved results' : 'Minetrack feed still works'}` : state.loading ? `Refreshing ${catalogName}…` : `${state.stale ? 'Saved' : 'Updated'} ${catalogName} · ${new Date(state.fetchedAt || Date.now()).toLocaleTimeString()} · synced automatically`;
   arrangeServers();
 }
 window.addEventListener('minebeacon:catalog', event => applyCatalog(event.detail));
