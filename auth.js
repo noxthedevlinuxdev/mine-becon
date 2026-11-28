@@ -28,6 +28,13 @@
   const render = () => {
     const dashboardLink = document.querySelector('#creator-dashboard-link');
     if (dashboardLink) dashboardLink.hidden = !user;
+    const headerAccount = document.querySelector('#header-account');
+    if (headerAccount) {
+      headerAccount.textContent = user ? 'DASHBOARD' : 'SIGN IN';
+      headerAccount.dataset.signedIn = user ? 'true' : 'false';
+      if (user) headerAccount.title = `Signed in as ${user.email || user.name || 'your Google account'}`;
+      else headerAccount.removeAttribute('title');
+    }
     if (!status()) return;
     if (user) {
       setStatus(`Signed in as ${user.name || user.email}`, 'success');
