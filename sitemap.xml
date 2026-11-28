@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://noxthedevwindev-greatest.github.io/blockwatch-minecraft/</loc></url>
-  <url><loc>https://noxthedevwindev-greatest.github.io/blockwatch-minecraft/servers.html</loc></url>
-  <url><loc>https://noxthedevwindev-greatest.github.io/blockwatch-minecraft/leaderboard.html</loc></url>
-  <url><loc>https://noxthedevwindev-greatest.github.io/blockwatch-minecraft/about.html</loc></url>
+  <url><loc>https://minebeacon.pages.dev/</loc></url>
+  <url><loc>https://minebeacon.pages.dev/servers.html</loc></url>
+  <url><loc>https://minebeacon.pages.dev/leaderboard.html</loc></url>
+  <url><loc>https://minebeacon.pages.dev/dashboard.html</loc></url>
+  <url><loc>https://minebeacon.pages.dev/about.html</loc></url>
 </urlset>

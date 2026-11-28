@@ -13,6 +13,8 @@
   const emit = () => window.dispatchEvent(new CustomEvent('minebeacon:auth', { detail: { user } }));
 
   const render = () => {
+    const dashboardLink = document.querySelector('#creator-dashboard-link');
+    if (dashboardLink) dashboardLink.hidden = !user;
     if (!status()) return;
     if (user) {
       status().textContent = `Signed in as ${user.name || user.email}`;
@@ -54,6 +56,8 @@
           user = data.user || null;
           render();
           emit();
+          const redirectTarget = document.querySelector('[data-signin-redirect]')?.getAttribute('data-signin-redirect');
+          if (redirectTarget) window.location.assign(redirectTarget);
         } catch (error) {
           if (status()) status().textContent = error.message || 'Google sign-in failed.';
         }

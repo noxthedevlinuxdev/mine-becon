@@ -5,7 +5,8 @@ A Minecraft server discovery site with live player counts, server details, 24-ho
 ## Pages
 
 - `index.html` introduces MineBeacon and shows a small live network summary.
-- `servers.html` contains the searchable directory, favorites, address checker, live counts, expandable details, 24-hour graphs, Google sign-in, and the "add a server" form.
+- `servers.html` contains the searchable directory, favorites, address checker, live counts, expandable details, and 24-hour graphs. Signing in from here opens the creator dashboard.
+- `dashboard.html` is the creator dashboard. Google sign-in unlocks a form to add your own server and a list to manage or remove your submissions.
 - `leaderboard.html` is the Player Stats browser built from public directory providers.
 - `server.html?address=mc.example.net` shows an individual server profile with status, MOTD, metadata, live count, and history.
 - `about.html`, `404.html`, `sitemap.xml`, and `robots.txt` cover documentation and crawlers.
