@@ -43,12 +43,19 @@ Cloudflare Functions live in `functions/`. D1 tables are created by `migrations/
    ```sh
    npx wrangler d1 create minebeacon
    ```
-3. In Google Cloud Console, create an OAuth client ID of type **Web application**. Add these authorized JavaScript origins:
-   - `http://localhost:8788` for local Wrangler development
-   - `https://<your-project>.pages.dev` and any custom domain you use
-   - the static site's origin too, if you host the HTML somewhere other than Pages
+3. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), select your project (or create one), then:
+   - Open **OAuth consent screen** and choose **External**. Add the app name, support email, and developer email. Leave the default `openid`, `email`, and `profile` scopes. You can leave test users while developing, but **Publish app** to let every Gmail account sign in.
+   - Go to **Credentials → Create Credentials → OAuth client ID → Web application**.
+   - Add these **Authorized JavaScript origins**:
+     - `http://localhost:8788` for local Wrangler development
+     - `https://minebeacon.pages.dev` and any custom domain you use
+     - the static site's origin too, if you host the HTML somewhere other than Pages
+   - You do **not** need an authorized redirect URI for this flow.
+   - Copy the **Client ID** (it ends in `.apps.googleusercontent.com`) into `GOOGLE_CLIENT_ID` in `wrangler.toml`, then redeploy. A client secret is not needed: the ID token is verified server-side.
 
-   Copy the client ID into `GOOGLE_CLIENT_ID` in `wrangler.toml`. A client secret is not needed: the ID token is verified server-side. Publish the OAuth consent screen so all Gmail users can sign in.
+   The `AIza...` value from a Firebase config is **not** an OAuth client ID. Do not paste it into `GOOGLE_CLIENT_ID`.
+
+   If you see `Error 401: invalid_client` / `The OAuth client was not found`, the deployed site is still using the placeholder or the client ID does not belong to the Google Cloud project that authorized your Pages origin. Update `GOOGLE_CLIENT_ID`, redeploy, and hard-refresh the page.
 4. Set server-only secrets:
    ```sh
    npx wrangler pages secret put SESSION_SECRET

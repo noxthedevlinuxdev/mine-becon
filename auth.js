@@ -9,6 +9,19 @@
   const status = () => document.querySelector('#auth-status');
   const signin = () => document.querySelector('#google-signin');
   const userBox = () => document.querySelector('#auth-user');
+  const setStatus = (text, tone = '') => {
+    const element = status();
+    if (!element) return;
+    element.textContent = text;
+    element.dataset.tone = tone;
+  };
+  const friendlyError = message => {
+    const text = String(message || '');
+    if (/not configured|different site|not found|invalid_client|audience|credential/i.test(text)) {
+      return 'Google sign-in is not set up correctly for this site. Check the OAuth Client ID and redeploy.';
+    }
+    return text || 'Google sign-in failed.';
+  };
 
   const emit = () => window.dispatchEvent(new CustomEvent('minebeacon:auth', { detail: { user } }));
 
@@ -17,7 +30,7 @@
     if (dashboardLink) dashboardLink.hidden = !user;
     if (!status()) return;
     if (user) {
-      status().textContent = `Signed in as ${user.name || user.email}`;
+      setStatus(`Signed in as ${user.name || user.email}`, 'success');
       if (signin()) signin().hidden = true;
       if (userBox()) {
         userBox().hidden = false;
@@ -30,10 +43,13 @@
         if (label) label.textContent = user.email || user.name || 'Google account';
       }
     } else {
-      status().textContent = clientId
-        ? 'Sign in with Google to add servers to the shared directory.'
-        : 'Google sign-in is not configured for this deployment yet.';
-      if (signin()) signin().hidden = false;
+      setStatus(
+        clientId
+          ? 'Sign in with Google to add servers to the shared directory.'
+          : 'Google sign-in is not configured for this deployment yet.',
+        clientId ? '' : 'error'
+      );
+      if (signin()) signin().hidden = !clientId;
       if (userBox()) userBox().hidden = true;
     }
   };
@@ -45,7 +61,10 @@
     window.google.accounts.id.initialize({
       client_id: clientId,
       callback: async response => {
+        const authBox = document.querySelector('#google-auth');
         try {
+          setStatus('Finishing Google sign-in…');
+          if (authBox) authBox.setAttribute('aria-busy', 'true');
           const result = await api('/api/auth/google', {
             method: 'POST',
             headers: { 'content-type': 'application/json', accept: 'application/json' },
@@ -59,7 +78,9 @@
           const redirectTarget = document.querySelector('[data-signin-redirect]')?.getAttribute('data-signin-redirect');
           if (redirectTarget) window.location.assign(redirectTarget);
         } catch (error) {
-          if (status()) status().textContent = error.message || 'Google sign-in failed.';
+          setStatus(friendlyError(error?.message), 'error');
+        } finally {
+          if (authBox) authBox.removeAttribute('aria-busy');
         }
       },
       ux_mode: 'popup',
@@ -111,16 +132,21 @@
   document.querySelector('#auth-signout')?.addEventListener('click', signOut);
 
   const init = async () => {
+    const authBox = document.querySelector('#google-auth');
+    if (authBox) authBox.setAttribute('aria-busy', 'true');
     try {
       const response = await api('/api/config', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
       if (response.ok) {
         const data = await response.json().catch(() => ({}));
-        clientId = String(window.MINEBEACON_GOOGLE_CLIENT_ID || data.googleClientId || '').trim();
+        const raw = String(window.MINEBEACON_GOOGLE_CLIENT_ID || data.googleClientId || '').trim();
+        clientId = raw && !raw.startsWith('REPLACE_WITH_') ? raw : '';
       }
-    } catch { /* Sign-in stays disabled when the API is unreachable. */ }
-    if (clientId) await loadGoogleScript();
-    renderGoogleButton();
-    await loadSession();
+      if (clientId) await loadGoogleScript();
+      renderGoogleButton();
+      await loadSession();
+    } finally {
+      if (authBox) authBox.removeAttribute('aria-busy');
+    }
   };
 
   window.MineBeaconAuth = { get user() { return user; }, ready, signOut };

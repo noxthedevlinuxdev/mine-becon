@@ -72,3 +72,13 @@ body{color:#e5ecdf;background:#101711;background-image:radial-gradient(#d4ebc208
 .dashboard-servers{padding:14px;background:#111a13;border:1px solid #334232}
 .dashboard-servers>small{display:block;margin-bottom:9px;color:#91a18e;font:8px var(--mono);letter-spacing:.7px}
 @media(max-width:760px){.dashboard-layout{grid-template-columns:1fr}}
+
+.auth-status[data-tone="error"]{color:#e6a89b}
+.auth-status[data-tone="success"]{color:#b6d879}
+.google-auth[aria-busy="true"] .auth-status{opacity:.85}
+.google-auth[aria-busy="true"] .auth-status:before{content:'◌';display:inline-block;margin-right:7px;animation:mb-spin 1s linear infinite}
+@keyframes mb-spin{to{transform:rotate(360deg)}}
+.dashboard-auth{text-align:center;padding:28px}
+.dashboard-auth #google-signin{display:flex;justify-content:center}
+.dashboard-auth .auth-user{justify-content:center}
+.creator-link-panel .creator-dashboard-link{margin-bottom:18px}
