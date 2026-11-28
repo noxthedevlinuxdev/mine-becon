@@ -6,7 +6,9 @@
     address: String(item.address || '').trim().toLowerCase(),
     edition: ['JAVA', 'BEDROCK', 'CROSS_PLAY'].includes(item.edition) ? item.edition : 'JAVA',
     description: String(item.description || '').trim().slice(0, 240),
-    custom: true
+    custom: true,
+    ...(item.id ? { id: String(item.id) } : {}),
+    ...(item.status ? { status: String(item.status) } : {})
   });
   const getLocal = () => {
     try {
@@ -15,21 +17,43 @@
     } catch { return []; }
   };
   let current = [];
+  let mine = [];
   const announce = servers => {
     current = servers;
     window.dispatchEvent(new CustomEvent('minebeacon:custom-servers', { detail: servers }));
   };
+  const announceMine = servers => {
+    mine = servers;
+    window.dispatchEvent(new CustomEvent('minebeacon:my-servers', { detail: servers }));
+  };
+  const request = async (path, { headers = {}, ...options } = {}) => {
+    const response = await fetch(`${base}${path}`, {
+      credentials: 'include',
+      headers: { accept: 'application/json', ...headers },
+      signal: AbortSignal.timeout(12000),
+      ...options
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'The shared directory is unavailable.');
+    return data;
+  };
   const load = async () => {
     announce(getLocal());
+    announceMine([]);
     if (!base) return;
     try {
-      const response = await fetch(`${base}/api/servers`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
-      if (!response.ok) throw new Error('Shared directory unavailable');
-      const json = await response.json();
-      const servers = Array.isArray(json.servers) ? json.servers.map(clean) : [];
+      const data = await request('/api/servers');
+      const servers = Array.isArray(data.servers) ? data.servers.map(clean) : [];
       announce([...getLocal(), ...servers]);
     } catch {
       announce(getLocal());
+    }
+    if (!window.MineBeaconAuth?.user) return;
+    try {
+      const data = await request('/api/servers?mine=1');
+      announceMine(Array.isArray(data.servers) ? data.servers.map(clean) : []);
+    } catch {
+      announceMine([]);
     }
   };
   const saveLocal = server => {
@@ -40,15 +64,32 @@
   };
   const submit = async server => {
     if (!base) throw new Error('Your server was saved on this device. Shared submissions are not connected yet.');
-    const response = await fetch(`${base}/api/servers`, {
-      method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ ...server, website: String(server.website || '') }), signal: AbortSignal.timeout(12000)
+    if (!window.MineBeaconAuth?.user) throw new Error('Sign in with Google to add a server to the shared directory.');
+    const data = await request('/api/servers', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...server, website: String(server.website || '') })
     });
-    const json = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(json.error || 'Could not submit the server for review.');
-    return json;
+    await load();
+    return data;
   };
-  window.MineBeaconCommunity = { base, get servers() { return current; }, getLocal, load, saveLocal, submit };
+  const remove = async id => {
+    if (!base || !window.MineBeaconAuth?.user) throw new Error('Sign in with Google to manage your servers.');
+    const data = await request(`/api/servers/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    await load();
+    return data;
+  };
+  window.MineBeaconCommunity = {
+    base,
+    get servers() { return current; },
+    get mine() { return mine; },
+    getLocal,
+    load,
+    saveLocal,
+    submit,
+    remove
+  };
+  window.addEventListener('minebeacon:auth', () => load());
   window.addEventListener('storage', event => { if (event.key === localKey) load(); });
   load();
 })();

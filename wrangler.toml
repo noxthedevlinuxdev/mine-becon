@@ -1,0 +1,19 @@
+name = "minebeacon"
+compatibility_date = "2026-11-28"
+pages_build_output_dir = "."
+
+[[d1_databases]]
+binding = "DB"
+database_name = "minebeacon"
+database_id = "02eb7170-2122-406e-a0fd-1e889d6bd6bf"
+migrations_dir = "migrations"
+
+[vars]
+# Public OAuth client ID from Google Cloud. Any verified Google/Gmail account can sign in.
+GOOGLE_CLIENT_ID = "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID"
+# Leave blank when the site and API are on the same Cloudflare Pages origin.
+SITE_ORIGIN = ""
+# Set to "true" to review submissions before they appear publicly.
+REQUIRE_MODERATION = "false"
+# Comma-separated domains, e.g. "gmail.com". Blank allows every verified Google account.
+ALLOWED_EMAIL_DOMAINS = ""

@@ -214,12 +214,6 @@
     q('#history-24h').setAttribute('aria-pressed', 'false');
     yearNote.hidden = false;
     const base = String(window.MINEBEACON_API_BASE || '').replace(/\/$/, '');
-    if (!base) {
-      yearlySamples = [];
-      yearNote.textContent = 'Yearly snapshots require the shared MineBeacon API to be deployed and connected. Collection starts after setup, so older data cannot be backfilled.';
-      draw();
-      return;
-    }
     yearNote.textContent = 'Loading daily snapshots…';
     try {
       const response = await fetch(`${base}/api/history?address=${encodeURIComponent(address)}&year=${encodeURIComponent(yearSelect.value)}`, { signal: AbortSignal.timeout(12000) });

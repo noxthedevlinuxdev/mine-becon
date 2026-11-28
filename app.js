@@ -194,13 +194,17 @@ $('#custom-server-form').addEventListener('submit', async event => {
     message.textContent = 'Enter a valid name and server hostname, optionally followed by a port.';
     return;
   }
+  if (window.MineBeaconCommunity?.base && !server.website && !window.MineBeaconAuth?.user) {
+    message.textContent = 'Sign in with Google above to add your server to the shared directory. It will still be saved on this browser.';
+    return;
+  }
   button.disabled = true;
   window.MineBeaconCommunity?.saveLocal(server);
-  message.textContent = 'Added to this browser. Checking whether shared submissions are connected…';
+  message.textContent = 'Saved on this browser. Saving to the shared directory…';
   try {
     if (window.MineBeaconCommunity?.base && !server.website) {
       const result = await window.MineBeaconCommunity.submit(server);
-      message.textContent = result.message || 'Submitted for shared-directory review.';
+      message.textContent = result.message || 'Saved to the shared directory.';
     } else {
       message.textContent = 'Added to this browser. Shared submissions are not connected yet.';
     }
@@ -209,6 +213,49 @@ $('#custom-server-form').addEventListener('submit', async event => {
     message.textContent = `${error.message} Your entry remains saved on this browser.`;
   } finally { button.disabled = false; }
 });
+
+function renderMyServers(servers = []) {
+  const container = $('#my-servers');
+  if (!container) return;
+  container.replaceChildren();
+  if (!servers.length) {
+    const empty = document.createElement('p');
+    empty.className = 'my-servers-empty';
+    empty.textContent = window.MineBeaconAuth?.user ? 'You have not added a shared server yet.' : 'Sign in with Google to see your shared submissions here.';
+    container.append(empty);
+    return;
+  }
+  for (const server of servers) {
+    const row = document.createElement('div');
+    row.className = 'my-server-row';
+    const details = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = server.name || server.address;
+    const address = document.createElement('small');
+    address.textContent = `${server.address}${server.status ? ` · ${server.status}` : ''}`;
+    details.append(name, address);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'my-server-remove';
+    remove.textContent = 'REMOVE';
+    remove.addEventListener('click', async () => {
+      remove.disabled = true;
+      try {
+        const result = await window.MineBeaconCommunity.remove(server.id);
+        const message = $('#custom-server-message');
+        if (message) message.textContent = result.message || 'Server removed.';
+      } catch (error) {
+        remove.disabled = false;
+        const message = $('#custom-server-message');
+        if (message) message.textContent = error.message || 'Could not remove the server.';
+      }
+    });
+    row.append(details, remove);
+    container.append(row);
+  }
+}
+window.addEventListener('minebeacon:my-servers', event => renderMyServers(event.detail));
+if (window.MineBeaconCommunity?.mine) renderMyServers(window.MineBeaconCommunity.mine);
 
 $('#server-filter').addEventListener('input', arrangeServers);
 $('#server-sort').addEventListener('change', arrangeServers);

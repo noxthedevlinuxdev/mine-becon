@@ -1,52 +1,103 @@
 # MineBeacon
 
-A Minecraft server discovery site with live player counts, server status details, 24-hour player history, favorites, and a real-time leaderboard. The home page is an introduction, with dedicated Servers, Player Stats, About, and individual server profile pages. The site is dark by default and follows the visitor's system color preference.
+A Minecraft server discovery site with live player counts, server details, 24-hour player history, favorites, and a shared directory of servers added by signed-in users. The static site and API both run on Cloudflare Pages; data lives in Cloudflare D1. Sign-in uses Google Identity Services, so any verified Google/Gmail account can add and manage servers.
 
 ## Pages
 
 - `index.html` introduces MineBeacon and shows a small live network summary.
-- `servers.html` contains the searchable directory, favorites, address checker, live counts, expandable details, and 24-hour graph cards.
-- `leaderboard.html` is the Player Stats browser. It combines Minetrack's fast live feed with the broader MinecraftServer.ID community directory, showing searchable, filterable multiplayer-style rows with player counts, edition, version, mode tags, uptime, and community vote metrics.
-- `server.html?address=mc.example.net` shows an individual server profile, diagnostics, MOTD, metadata, live status, and hoverable daily history. Profiles work for any address checked by MCSRVStat, while Minetrack live counts and history are available for servers in its feed.
-- `about.html` documents data sources, limitations, and privacy.
-- `404.html` provides a themed not-found page. `sitemap.xml` and `robots.txt` describe the public pages to crawlers.
+- `servers.html` contains the searchable directory, favorites, address checker, live counts, expandable details, 24-hour graphs, Google sign-in, and the "add a server" form.
+- `leaderboard.html` is the Player Stats browser built from public directory providers.
+- `server.html?address=mc.example.net` shows an individual server profile with status, MOTD, metadata, live count, and history.
+- `about.html`, `404.html`, `sitemap.xml`, and `robots.txt` cover documentation and crawlers.
+
+## How the shared server directory works
+
+Visitors can browse without an account. To add a server, they sign in with Google:
+
+1. Google Identity Services returns an ID token in the browser. Nothing is trusted until the API verifies it.
+2. The Pages Function at `functions/api/auth/google.js` verifies the token signature against Google's public JWKS, checks the audience, issuer, expiry, and email verification, then upserts the user in D1.
+3. The API sets a signed, HttpOnly session cookie. All submissions are tied to that user.
+4. `POST /api/servers` writes the server to the `community_servers` table. By default it becomes public immediately (`active`). Set `REQUIRE_MODERATION = "true"` in `wrangler.toml` to make new submissions `pending` until approved.
+5. Signed-in users can see their submissions at `/api/servers?mine=1`, remove their own servers with `DELETE /api/servers/:id`, and are limited to three submissions per day.
+
+No email allowlist is applied by default: every verified Google account, including all Gmail accounts, can sign in. Set `ALLOWED_EMAIL_DOMAINS = "gmail.com"` if you want to restrict sign-in to Gmail addresses only. To allow every Gmail user in production, publish the Google OAuth consent screen instead of leaving it in Testing mode with a fixed list of test users.
+
+The browser still saves entries in local storage as a fallback, but shared entries now require Google sign-in.
 
 ## Data sources
 
-Minetrack's public WebSocket at `wss://minetrack.me` provides tracked server discovery, live player counts, probe errors, and the 24-hour graph. MinecraftServer.ID's public API expands the directory with its community listings, current/max player snapshots, edition, version, tags, uptime and vote metrics. Its directory focuses on Indonesian servers, allows unauthenticated public requests, and applies rate limits. Directory counts are provider snapshots that may refresh around every five minutes, not second-by-second pings. The browser refreshes its catalog every minute and caches it locally. MCSRVStat at `https://api.mcsrvstat.us/3/` supplies extra on-demand server details. Sources are independent and can disagree. No API credentials or backend are required.
+Minetrack's public WebSocket supplies tracked server discovery, live counts, and 24-hour graphs. MinecraftServer.ID's public API expands the directory and feeds daily snapshots. MCSRVStat supplies on-demand server details. These sources are independent and can disagree; directory counts are provider snapshots, not second-by-second pings. Favorites and a small fallback history stay in browser local storage.
 
-The directory seeds ten featured communities and merges Minetrack's configured servers with MinecraftServer.ID's public directory; duplicate hostnames are collapsed. Minetrack counts refresh as the WebSocket publishes updates. Favorites and a small fallback history are kept in browser local storage.
+Cloudflare Functions live in `functions/`. D1 tables are created by `migrations/0001_initial.sql`:
 
-A backend is optional for browsing. With it configured, visitors can save custom servers locally and send them for moderated shared listing. The API and daily snapshot collector run on Vercel with MongoDB Atlas; no database credential is placed in browser code. Server icons use a browser Cache Storage service worker and are retained until the browser clears or evicts site data. Yearly snapshots begin only after the daily collector is deployed, so pre-deployment history cannot be recovered.
+- `users` — one row per verified Google account.
+- `community_servers` — user-added servers with status and submitter.
+- `submission_limits` — daily per-user submission counters.
+- `player_snapshots` — daily player-count snapshots used by the yearly graph.
 
-## Configure shared submissions and yearly history
+## Set up Cloudflare Pages with Wrangler
 
-1. Create a Vercel project linked to this repository and a MongoDB Atlas database. Give the Atlas database user access only to the MineBeacon database and configure Atlas network access for the Vercel deployment.
-2. The database credential previously pasted into chat must be rotated in Atlas. Do not reuse it. Never put a MongoDB URI in a commit, browser JavaScript, or a public GitHub Pages setting.
-3. Add these GitHub repository Actions secrets: `MONGODB_URI` (the newly rotated URI), `CRON_SECRET` (a long random value), `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID`. Manually run the `Deploy MineBeacon API` workflow. It transfers only runtime secrets to Vercel and deploys the API. GitHub Pages stays static and receives no database credentials.
-4. After the first deploy, set `MINEBEACON_API_BASE` in `api-config.js` to the public Vercel project origin, then push to `master` to publish the connected frontend. The API accepts browser requests only from this GitHub Pages origin.
-5. Community submissions are saved locally immediately and queued as `pending` in MongoDB. Review records in the `communityServers` collection and change `status` to `approved` to publish them. Daily catalog snapshots and up to 12 approved custom server probes are stored in `playerSnapshots`; history starts at deployment and is not backfilled.
+1. Install dependencies: `npm install`.
+2. Create the D1 database and copy the returned ID into `wrangler.toml`:
+   ```sh
+   npx wrangler d1 create minebeacon
+   ```
+3. In Google Cloud Console, create an OAuth client ID of type **Web application**. Add these authorized JavaScript origins:
+   - `http://localhost:8788` for local Wrangler development
+   - `https://<your-project>.pages.dev` and any custom domain you use
+   - the static site's origin too, if you host the HTML somewhere other than Pages
 
-Browser image caching uses Cache Storage and requests persistent storage where supported, but browsers can still clear or evict site data. It is best-effort, not guaranteed forever.
+   Copy the client ID into `GOOGLE_CLIENT_ID` in `wrangler.toml`. A client secret is not needed: the ID token is verified server-side. Publish the OAuth consent screen so all Gmail users can sign in.
+4. Set server-only secrets:
+   ```sh
+   npx wrangler pages secret put SESSION_SECRET
+   npx wrangler pages secret put CRON_SECRET
+   ```
+   Use long random values. For local development, copy `.dev.vars.example` to `.dev.vars` and put local values there.
+5. Apply migrations:
+   ```sh
+   npm run db:migrate:local   # local D1
+   npm run db:migrate         # remote D1
+   ```
+6. Run locally with `npm run dev`, or deploy with `npm run deploy`. The Cloudflare project name is `minebeacon` in `wrangler.toml`.
 
-## Run locally
+If the static site is hosted somewhere other than Cloudflare Pages, set `MINEBEACON_API_BASE` in `api-config.js` to the Pages origin and set `SITE_ORIGIN` in `wrangler.toml` to the static site's origin. Cookies and CORS are configured from that value.
 
-Open `index.html` directly, or use any static server, for example:
+## GitHub Actions deployment
+
+The `Deploy MineBeacon to Cloudflare Pages` workflow deploys on pushes to `master`. Add repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs Pages deployment and D1 edit permissions. Deploy manually with `workflow_dispatch` if needed.
+
+## Daily snapshots (yearly history)
+
+`functions/api/cron/snapshot.js` collects up to ten pages of MinecraftServer.ID listings plus up to twelve active user-added servers. It is protected by `CRON_SECRET` and accepts `POST` only. Cloudflare Pages Functions do not have their own cron scheduler here, so the `Daily MineBeacon snapshot` GitHub Actions workflow calls it once a day.
+
+Configure:
+
+- Repository variable `MINEBEACON_SNAPSHOT_URL` = `https://<your-project>.pages.dev/api/cron/snapshot`
+- Repository secret `CRON_SECRET` = the same value stored in Wrangler
+
+History starts when the collector first runs; older data cannot be backfilled. Stale submission-limit rows are cleaned up during each snapshot run.
+
+## Moderation (optional)
+
+With `REQUIRE_MODERATION = "true"`, new servers are stored as `pending` and are not public. Approve one with Wrangler:
+
+```sh
+npx wrangler d1 execute minebeacon --remote --command "UPDATE community_servers SET status = 'active', updated_at = CURRENT_TIMESTAMP WHERE id = 'SERVER_ID';"
+```
+
+Set `status` to `rejected` to hide a submission; the user can then submit that address again.
+
+## Privacy and security
+
+The Google client ID is public and safe to commit. Session and cron secrets stay in Wrangler or `.dev.vars`, never in browser code. ID tokens are verified against Google certificates on every sign-in, sessions are signed with `SESSION_SECRET`, state-changing requests require a matching browser origin, and cookies are HttpOnly with SameSite protection. Only the server owner can delete a submission.
+
+## Run the static preview
+
+Without the Wrangler backend, the directory still works with public providers:
 
 ```sh
 python3 -m http.server 8000
 ```
 
-Then visit `http://localhost:8000/`.
-
-## Publish with GitHub Pages
-
-The included GitHub Actions workflow deploys the static site from `master`. Push changes to trigger a deployment. The API workflow is separate and requires the secrets above.
-
-## Name ideas
-
-- MineBeacon (current name)
-- CraftPulse
-- ChunkSignal
-- ServerSprout
-- Redstone Radar
+Then visit `http://localhost:8000/`. Google sign-in and shared submissions require the Wrangler/Pages setup above.

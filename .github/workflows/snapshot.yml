@@ -1,0 +1,23 @@
+name: Daily MineBeacon snapshot
+
+on:
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger snapshot collection
+        env:
+          SNAPSHOT_URL: ${{ vars.MINEBEACON_SNAPSHOT_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          test -n "$SNAPSHOT_URL" || { echo "Set repository variable MINEBEACON_SNAPSHOT_URL"; exit 1; }
+          test -n "$CRON_SECRET" || { echo "Set repository secret CRON_SECRET"; exit 1; }
+          curl --fail --silent --show-error --request POST "$SNAPSHOT_URL" \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            --header "Content-Type: application/json"
