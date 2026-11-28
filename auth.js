@@ -28,6 +28,8 @@
   const render = () => {
     const dashboardLink = document.querySelector('#creator-dashboard-link');
     if (dashboardLink) dashboardLink.hidden = !user;
+    const authBox = document.querySelector('#google-auth');
+    if (authBox) authBox.dataset.signedIn = user ? 'true' : 'false';
     const headerAccount = document.querySelector('#header-account');
     if (headerAccount) {
       headerAccount.textContent = user ? 'DASHBOARD' : 'SIGN IN';
